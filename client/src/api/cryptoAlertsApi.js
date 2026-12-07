@@ -336,4 +336,9 @@ export async function deleteStrategy(strategyId) {
   return data;
 }
 
+export async function requestStrategyAiAssist(payload) {
+  const { data } = await apiClient.post('/strategy/ai-assist', payload);
+  return data;
+}
+
 export default apiClient;

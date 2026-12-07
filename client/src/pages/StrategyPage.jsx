@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import StrategyAiRunnerPanel from '../components/strategy/StrategyAiRunnerPanel';
 import { useAtom, useSetAtom } from 'jotai';
 import { Link, useLocation, useRoute } from 'wouter';
 import { Formik, Form, Field, ErrorMessage } from 'formik';
@@ -149,6 +150,8 @@ export default function StrategyPage() {
   const [selectedStrategy, setSelectedStrategy] = useState(null);
   const [draftOverride, setDraftOverride] = useState(null);
   const [statusMsg, setStatusMsg] = useState(null);
+  const [showHelp, setShowHelp] = useState(false);
+  const [showAiRunner, setShowAiRunner] = useState(false);
 
   const fileInputRef = useRef(null);
 
@@ -515,6 +518,21 @@ export default function StrategyPage() {
           onChange={handleImportJsonFile}
         />
 
+        {showAiRunner && (
+          <StrategyAiRunnerPanel
+            currentStrategy={selectedStrategy}
+            onClose={() => setShowAiRunner(false)}
+            onApplyDraft={(draft) => {
+              setSelectedStrategy(null);
+              setDraftOverride(draft);
+              setStatusMsg({
+                type: 'info',
+                text: `Loaded AI draft "${draft.name}". Review parameters and click Save Strategy.`,
+              });
+            }}
+          />
+        )}
+
         <Formik
           enableReinitialize
           initialValues={initialValues}
@@ -541,6 +559,22 @@ export default function StrategyPage() {
                       <div className="d-flex align-items-center gap-2">
                         <button
                           type="button"
+                          className={`btn btn-sm ${showAiRunner ? 'btn-info text-dark fw-semibold' : 'btn-outline-info'}`}
+                          onClick={() => setShowAiRunner((prev) => !prev)}
+                          aria-expanded={showAiRunner}
+                        >
+                          🤖 AI Agent
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${showHelp ? 'btn-info text-dark fw-semibold' : 'btn-outline-info'}`}
+                          onClick={() => setShowHelp((prev) => !prev)}
+                          aria-expanded={showHelp}
+                        >
+                          ❓ Help
+                        </button>
+                        <button
+                          type="button"
                           className="btn btn-sm btn-outline-secondary"
                           title="Import Gunbot JSON preset"
                           onClick={() => fileInputRef.current?.click()}
@@ -565,6 +599,33 @@ export default function StrategyPage() {
                     </div>
 
                     <div className="card-body p-3">
+                      {showHelp && (
+                        <div className="alert alert-info py-2 px-3 mb-3 small" role="region" aria-label="Strategy Manager Help">
+                          <div className="d-flex justify-content-between align-items-center mb-1">
+                            <strong>📖 How to Use Strategy Manager</strong>
+                            <button
+                              type="button"
+                              className="btn-close btn-sm"
+                              aria-label="Close help"
+                              onClick={() => setShowHelp(false)}
+                            />
+                          </div>
+                          <ul className="mb-0 ps-3">
+                            <li>
+                              <strong>Select &amp; Edit:</strong> Click any saved strategy card to highlight it and edit its parameters on the right.
+                            </li>
+                            <li>
+                              <strong>Create or Duplicate:</strong> Click <strong>➕ New Strategy</strong> to start fresh, or <strong>📋</strong> on a card to duplicate it.
+                            </li>
+                            <li>
+                              <strong>Set Default:</strong> Click <strong>⭐</strong> to mark a preset as your default strategy.
+                            </li>
+                            <li>
+                              <strong>Import / Export &amp; Backtest:</strong> Use <strong>📥 Import JSON</strong> / <strong>Export Gunbot JSON</strong> to share configs, or click <strong>Test in Backtest</strong> to simulate it in <code>/backtest</code>.
+                            </li>
+                          </ul>
+                        </div>
+                      )}
                       {/* Search Input with Clear Button */}
                       <div className="input-group input-group-sm mb-2">
                         <span className="input-group-text">🔍</span>
@@ -640,14 +701,31 @@ export default function StrategyPage() {
                           {filteredStrategies.map((st) => {
                             const isActive =
                               selectedStrategy && Number(selectedStrategy.id) === Number(st.id);
+                            const handleSelectCard = () =>
+                              guardUnsavedChanges(dirty, values, () => {
+                                setSelectedStrategy(st);
+                                setDraftOverride(null);
+                                setStatusMsg(null);
+                                setLocation(`/strategy/${st.id}`);
+                              });
                             return (
                               <div
                                 key={st.id}
-                                className={`list-group-item px-2 py-2 ${
+                                role="button"
+                                tabIndex={0}
+                                style={{ cursor: 'pointer' }}
+                                className={`list-group-item list-group-item-action px-2 py-2 ${
                                   isActive
                                     ? 'bg-primary-subtle border-start border-4 border-primary rounded'
                                     : ''
                                 }`}
+                                onClick={handleSelectCard}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleSelectCard();
+                                  }
+                                }}
                               >
                                 <div className="d-flex justify-content-between align-items-start gap-2">
                                   <div>
@@ -668,7 +746,10 @@ export default function StrategyPage() {
                                       <button
                                         type="button"
                                         className="btn btn-sm btn-outline-warning py-0 px-2"
-                                        onClick={() => handleSetDefault(st)}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleSetDefault(st);
+                                        }}
                                         title="Set as Default Strategy"
                                       >
                                         ⭐
@@ -678,32 +759,32 @@ export default function StrategyPage() {
                                       type="button"
                                       className="btn btn-sm btn-outline-secondary py-0 px-2"
                                       title="Duplicate Strategy"
-                                      onClick={() =>
+                                      onClick={(e) => {
+                                        e.stopPropagation();
                                         guardUnsavedChanges(dirty, values, () =>
                                           handleDuplicateIntoCreateMode(st)
-                                        )
-                                      }
+                                        );
+                                      }}
                                     >
                                       📋
                                     </button>
                                     <button
                                       type="button"
                                       className="btn btn-sm btn-outline-primary py-0 px-2"
-                                      onClick={() =>
-                                        guardUnsavedChanges(dirty, values, () => {
-                                          setSelectedStrategy(st);
-                                          setDraftOverride(null);
-                                          setStatusMsg(null);
-                                          setLocation(`/strategy/${st.id}`);
-                                        })
-                                      }
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleSelectCard();
+                                      }}
                                     >
                                       Edit
                                     </button>
                                     <button
                                       type="button"
                                       className="btn btn-sm btn-outline-danger py-0 px-2"
-                                      onClick={() => handleDelete(st)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDelete(st);
+                                      }}
                                     >
                                       Delete
                                     </button>

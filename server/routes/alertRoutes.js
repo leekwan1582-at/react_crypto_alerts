@@ -3067,6 +3067,44 @@ router.post("/api/strategy", requireAuth, async (req, res, next) => {
 });
 
 /**
+ * Route: POST /api/strategy/ai-assist
+ * @description Runs the AI strategy agent loop with tool-calling support.
+ */
+router.post("/api/strategy/ai-assist", requireAuth, async (req, res, next) => {
+  try {
+    const { runStrategyAgent } = require("../services/strategyAgentLoop");
+    const prompt = String(req.body?.prompt || "").trim();
+    if (!prompt || prompt.length > 4000) {
+      return res.status(400).json({
+        success: false,
+        error: "Prompt is required and must be between 1 and 4,000 characters.",
+      });
+    }
+
+    const result = await runStrategyAgent({
+      userId: req.user.id,
+      prompt,
+      currentStrategy: req.body?.currentStrategy || null,
+      maxSteps: req.body?.max_steps,
+      timeoutS: req.body?.timeout_s,
+    });
+
+    return res.json({
+      success: true,
+      ...result,
+    });
+  } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({
+        success: false,
+        error: err.message,
+      });
+    }
+    next(err);
+  }
+});
+
+/**
  * Route: PUT /api/strategy/:id
  * @description Full update of a single strategy owned by the authenticated user.
  */
