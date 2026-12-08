@@ -3031,6 +3031,19 @@ router.get("/api/strategy", requireAuth, async (req, res, next) => {
  * Route: GET /api/strategy/:id
  * @description Fetches a single strategy owned by the authenticated user.
  */
+/**
+ * Route: GET /api/strategy/ai-config
+ * @description Returns non-secret AI provider and model configuration for display.
+ */
+router.get("/api/strategy/ai-config", requireAuth, (req, res) => {
+  res.json({
+    success: true,
+    llm_provider: process.env.LLM_PROVIDER || "gemini",
+    gemini_model: process.env.GEMINI_MODEL || "gemini-3.1-flash-light",
+    llama_model: process.env.LLAMA_MODEL || "local-model",
+  });
+});
+
 router.get("/api/strategy/:id", requireAuth, async (req, res, next) => {
   try {
     const strategyId = parseInt(req.params.id, 10);

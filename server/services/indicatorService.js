@@ -6,6 +6,101 @@
  * @module services/indicatorService
  */
 
+const talib = require("talib");
+
+const TALIB_FUNCTION_SET = new Set(
+  (Array.isArray(talib.functions) ? talib.functions : []).map((f) =>
+    String(f.name || "").toUpperCase()
+  )
+);
+
+/**
+ * Returns all available TA-Lib indicator names (uppercase).
+ * @returns {string[]}
+ */
+function listTalibIndicators() {
+  return Array.from(TALIB_FUNCTION_SET);
+}
+
+/**
+ * Returns TA-Lib metadata (`talib.explain`) for an indicator name, or null if unsupported.
+ * @param {string} name
+ * @returns {object|null}
+ */
+function getTalibMetadata(name) {
+  const upper = String(name || "").trim().toUpperCase();
+  if (!TALIB_FUNCTION_SET.has(upper)) return null;
+  try {
+    return talib.explain(upper);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dynamically executes any TA-Lib indicator against OHLCV candles,
+ * left-padding `begIndex` warm-up slots with `null` so the returned array
+ * aligns 1:1 with `candles.length`.
+ *
+ * @param {string} name - TA-Lib function name (e.g. 'MOM', 'ROC', 'ULTOSC', 'ADX').
+ * @param {Array<{open:number,high:number,low:number,close:number,volume:number}>} candles
+ * @param {Array<number>} [positionalArgs=[]] - Positional optional parameters mapped to `optInputs`.
+ * @returns {Array<number|null>}
+ */
+function calculateTalibIndicator(name, candles, positionalArgs = []) {
+  const len = Array.isArray(candles) ? candles.length : 0;
+  if (len === 0) return [];
+
+  const upper = String(name || "").trim().toUpperCase();
+  const meta = getTalibMetadata(upper);
+  if (!meta) return Array(len).fill(null);
+
+  const execParams = {
+    name: upper,
+    startIdx: 0,
+    endIdx: len - 1,
+    open: candles.map((c) => Number(c.open) || 0),
+    high: candles.map((c) => Number(c.high) || 0),
+    low: candles.map((c) => Number(c.low) || 0),
+    close: candles.map((c) => Number(c.close) || 0),
+    volume: candles.map((c) => Number(c.volume) || 0),
+    inReal: candles.map((c) => Number(c.close) || 0),
+  };
+
+  const optInputs = Array.isArray(meta.optInputs) ? meta.optInputs : [];
+  for (let i = 0; i < optInputs.length; i++) {
+    const opt = optInputs[i];
+    const rawVal = positionalArgs[i];
+    execParams[opt.name] =
+      rawVal !== undefined && rawVal !== null && Number.isFinite(Number(rawVal))
+        ? Number(rawVal)
+        : opt.defaultValue;
+  }
+
+  try {
+    const res = talib.execute(execParams);
+    const begIndex = Number.isInteger(res?.begIndex) ? res.begIndex : 0;
+    const outObj = res?.result || {};
+    const primaryKey =
+      outObj.outReal !== undefined
+        ? "outReal"
+        : Object.keys(outObj)[0];
+    const rawSeries = Array.isArray(outObj[primaryKey]) ? outObj[primaryKey] : [];
+
+    const padded = Array(Math.min(begIndex, len)).fill(null);
+    for (let i = 0; i < rawSeries.length && padded.length < len; i++) {
+      const v = rawSeries[i];
+      padded.push(typeof v === "number" && Number.isFinite(v) ? v : null);
+    }
+    while (padded.length < len) {
+      padded.push(null);
+    }
+    return padded;
+  } catch {
+    return Array(len).fill(null);
+  }
+}
+
 /**
  * Calculates the Relative Strength Index (RSI) using Wilder's smoothed moving average method
  * or standard standard exponential/simple moving average for a specified period (default 14).
@@ -1296,4 +1391,8 @@ module.exports = {
   calculateRollingGannHiLo,
   calculateRollingWilliamsR,
   calculateRollingTomDemarkBreak,
+  TALIB_FUNCTION_SET,
+  listTalibIndicators,
+  getTalibMetadata,
+  calculateTalibIndicator,
 };

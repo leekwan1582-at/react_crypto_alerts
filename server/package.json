@@ -23,13 +23,15 @@
     "dotenv": "^18.0.10",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
-    "mysql2": "^3.24.6"
+    "mysql2": "^3.24.6",
+    "talib": "^2.0.6"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
   },
   "allowScripts": {
     "bufferutil@4.1.0": true,
-    "ccxt@4.5.93": true
+    "ccxt@4.5.93": true,
+    "talib@2.0.6": true
   }
 }

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { requestStrategyAiAssist } from '../../api/cryptoAlertsApi';
+import React, { useEffect, useState } from 'react';
+import { fetchStrategyAiConfig, requestStrategyAiAssist } from '../../api/cryptoAlertsApi';
 
 const TOOL_SAMPLE_GROUPS = [
   {
@@ -80,10 +80,40 @@ export default function StrategyAiRunnerPanel({
     }
   };
 
+  const [aiConfig, setAiConfig] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchStrategyAiConfig()
+      .then((res) => {
+        if (!cancelled && res?.success) {
+          setAiConfig(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div className="card shadow-sm border-info mb-4">
       <div className="card-header bg-dark text-info d-flex justify-content-between align-items-center py-2">
-        <span className="fw-bold small">🤖 AI Strategy Agent Runner</span>
+        <div className="d-flex align-items-center gap-2 flex-wrap">
+          <span className="fw-bold small">🤖 AI Strategy Agent Runner</span>
+          {aiConfig && (
+            <>
+              <span className="badge bg-secondary text-light">
+                LLM_PROVIDER: {aiConfig.llm_provider}
+              </span>
+              <span className="badge bg-info text-dark">
+                {aiConfig.llm_provider === 'llama'
+                  ? `LLAMA_MODEL: ${aiConfig.llama_model}`
+                  : `GEMINI_MODEL: ${aiConfig.gemini_model}`}
+              </span>
+            </>
+          )}
+        </div>
         {onClose && (
           <button
             type="button"

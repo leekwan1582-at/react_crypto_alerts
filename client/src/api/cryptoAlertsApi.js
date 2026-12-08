@@ -31,6 +31,22 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+// Centralized 401 session-expiration handler
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const requestUrl = error?.config?.url || '';
+    const isAuthBootstrapOrLogin =
+      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/me');
+
+    if (status === 401 && !isAuthBootstrapOrLogin && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    }
+    return Promise.reject(error);
+  }
+);
+
 // ==========================================
 // 1. Authentication & Profile Endpoints
 // ==========================================
@@ -50,8 +66,8 @@ export async function logoutUser() {
   return data;
 }
 
-export async function fetchCurrentUser() {
-  const { data } = await apiClient.get('/auth/me');
+export async function fetchCurrentUser(signal) {
+  const { data } = await apiClient.get('/auth/me', { signal });
   return data;
 }
 
@@ -333,6 +349,11 @@ export async function patchStrategy(strategyId, payload) {
 
 export async function deleteStrategy(strategyId) {
   const { data } = await apiClient.delete(`/strategy/${strategyId}`);
+  return data;
+}
+
+export async function fetchStrategyAiConfig() {
+  const { data } = await apiClient.get('/strategy/ai-config');
   return data;
 }
 

@@ -1,17 +1,19 @@
 /**
  * @file Root React Application & Wouter Router
  * @description Defines client-side routes using Wouter (`<Switch>`, `<Route>`),
- * bootstraps user authentication session via `GET /api/auth/me`, and redirects
- * unauthenticated visitors on protected routes to `/login`.
+ * bootstraps user authentication session via `GET /api/auth/me`, enforces route
+ * protection via `ProtectedRoute`, and maintains the global SSE stream.
  * @module App
  */
 
 import { useEffect } from 'react';
 import { useAtom } from 'jotai';
-import { Switch, Route, useLocation } from 'wouter';
+import { Switch, Route, Link, Redirect, useLocation } from 'wouter';
 import { currentUserAtom, authLoadingAtom } from './atoms/cryptoAlertsAtoms.js';
 import { fetchCurrentUser } from './api/cryptoAlertsApi.js';
 import useRealtimeStream from './hooks/useRealtimeStream.js';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
@@ -24,22 +26,23 @@ import StrategyPage from './pages/StrategyPage.jsx';
 export default function App() {
   const [currentUser, setCurrentUser] = useAtom(currentUserAtom);
   const [authLoading, setAuthLoading] = useAtom(authLoadingAtom);
-  const [location, setLocation] = useLocation();
+  const [, setLocation] = useLocation();
 
   // Keep Real-Time SSE stream active globally across all authenticated pages
   useRealtimeStream({
-    enabled: Boolean(currentUser),
+    enabled: Boolean(currentUser) && !authLoading,
   });
 
   useEffect(() => {
+    const controller = new AbortController();
     let isCancelled = false;
 
     async function verifySession() {
       setAuthLoading(true);
       try {
-        const res = await fetchCurrentUser();
-        if (!isCancelled && res?.user) {
-          setCurrentUser(res.user);
+        const res = await fetchCurrentUser(controller.signal);
+        if (!isCancelled) {
+          setCurrentUser(res?.user ?? null);
         }
       } catch {
         if (!isCancelled) {
@@ -55,42 +58,72 @@ export default function App() {
     verifySession();
     return () => {
       isCancelled = true;
+      controller.abort();
     };
   }, [setCurrentUser, setAuthLoading]);
 
-  // Redirect unauthenticated users from protected workspace routes to /login
+  // Clear session and redirect to /login on centralized 401 responses
   useEffect(() => {
-    const publicPaths = ['/login', '/register', '/api-docs'];
-    const isPrintRoute = location.startsWith('/reports/');
-    if (!authLoading && !currentUser && !publicPaths.includes(location) && !isPrintRoute) {
+    function handleUnauthorized() {
+      setCurrentUser(null);
       setLocation('/login');
     }
-  }, [authLoading, currentUser, location, setLocation]);
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    };
+  }, [setCurrentUser, setLocation]);
 
   return (
     <div className="min-vh-100 d-flex flex-column">
-      <Switch>
-        <Route path="/login" component={LoginPage} />
-        <Route path="/register" component={RegisterPage} />
-        <Route path="/profile" component={ProfilePage} />
-        <Route path="/reports/:id/print" component={ReportPrintPage} />
-        <Route path="/api-docs" component={ApiDocsPage} />
-        <Route path="/backtest" component={BacktestPage} />
-        <Route path="/strategy" component={StrategyPage} />
-        <Route path="/strategy/:id" component={StrategyPage} />
-        <Route path="/" component={DashboardPage} />
-        <Route>
-          <div className="container py-5 text-center">
-            <h2 className="fw-bold">404 — Page Not Found</h2>
-            <p className="text-secondary">
-              The requested CryptoAlert SG page could not be found.
-            </p>
-            <a href="/" className="btn btn-primary btn-sm">
-              Return to Dashboard
-            </a>
-          </div>
-        </Route>
-      </Switch>
+      <ErrorBoundary>
+        <Switch>
+          <Route path="/login">
+            {!authLoading && currentUser ? <Redirect to="/" /> : <LoginPage />}
+          </Route>
+          <Route path="/register">
+            {!authLoading && currentUser ? <Redirect to="/" /> : <RegisterPage />}
+          </Route>
+          <Route path="/api-docs" component={ApiDocsPage} />
+          <Route path="/reports/:id/print" component={ReportPrintPage} />
+          <Route path="/profile">
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          </Route>
+          <Route path="/backtest">
+            <ProtectedRoute>
+              <BacktestPage />
+            </ProtectedRoute>
+          </Route>
+          <Route path="/strategy">
+            <ProtectedRoute>
+              <StrategyPage />
+            </ProtectedRoute>
+          </Route>
+          <Route path="/strategy/:id">
+            <ProtectedRoute>
+              <StrategyPage />
+            </ProtectedRoute>
+          </Route>
+          <Route path="/">
+            <ProtectedRoute>
+              <DashboardPage />
+            </ProtectedRoute>
+          </Route>
+          <Route>
+            <div className="container py-5 text-center">
+              <h2 className="fw-bold">404 — Page Not Found</h2>
+              <p className="text-secondary">
+                The requested CryptoAlert SG page could not be found.
+              </p>
+              <Link href="/" className="btn btn-primary btn-sm">
+                Return to Dashboard
+              </Link>
+            </div>
+          </Route>
+        </Switch>
+      </ErrorBoundary>
     </div>
   );
 }
