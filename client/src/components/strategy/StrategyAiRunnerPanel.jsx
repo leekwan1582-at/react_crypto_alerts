@@ -17,6 +17,13 @@ const TOOL_SAMPLE_GROUPS = [
     ],
   },
   {
+    tool: 'list_talib_indicators',
+    prompts: [
+      'List available TA-Lib momentum indicators (like MOM, ROC, ULTOSC) and show their parameters.',
+      'Check the parameters for TA-Lib ULTOSC and ADX, then draft a CUSTOM_RULE_DSL strategy using them.',
+    ],
+  },
+  {
     tool: 'list_strategy_catalog',
     prompts: [
       'Show me available Bollinger Bands or Grid strategies from the catalog.',
