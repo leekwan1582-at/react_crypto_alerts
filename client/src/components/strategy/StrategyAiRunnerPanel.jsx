@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import Markdown from 'react-markdown';
 import { fetchStrategyAiConfig, requestStrategyAiAssist } from '../../api/cryptoAlertsApi';
 
 const TOOL_SAMPLE_GROUPS = [
@@ -58,6 +59,10 @@ export default function StrategyAiRunnerPanel({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+
+  const actualMessageSent = currentStrategy
+    ? `${prompt.trim()}\n\n**[Currently Selected Strategy Context]**\n\`\`\`json\n${JSON.stringify(currentStrategy, null, 2)}\n\`\`\``
+    : prompt.trim();
 
   const handleRun = async () => {
     const trimmed = prompt.trim();
@@ -211,6 +216,20 @@ export default function StrategyAiRunnerPanel({
                 </optgroup>
               ))}
             </select>
+
+            <div className="text-info fw-bold small text-uppercase mt-3 mb-1">
+              Actual Message Sent to AI
+            </div>
+            <textarea
+              aria-label="Actual message sent to AI"
+              className="form-control form-control-sm mb-2 font-monospace"
+              rows={3}
+              readOnly
+              value={actualMessageSent}
+            />
+            <div className="p-2 rounded bg-body-tertiary border small">
+              <Markdown>{actualMessageSent}</Markdown>
+            </div>
           </div>
 
           {/* Right Column: Execution Result & Trace */}
@@ -240,7 +259,7 @@ export default function StrategyAiRunnerPanel({
               <div className="d-flex flex-column gap-3">
                 <div className="p-2 rounded bg-body-tertiary border small">
                   <div className="fw-semibold mb-1">Answer</div>
-                  <div style={{ whiteSpace: 'pre-wrap' }}>{result.answer}</div>
+                  <Markdown>{result.answer}</Markdown>
                 </div>
 
                 {result.draftStrategy && (

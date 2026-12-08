@@ -24,6 +24,7 @@
     "ejs": "^7.0.2",
     "express": "^5.3.0",
     "mysql2": "^3.24.6",
+    "ta-lib": "^0.8.4",
     "talib": "^2.0.6"
   },
   "devDependencies": {
