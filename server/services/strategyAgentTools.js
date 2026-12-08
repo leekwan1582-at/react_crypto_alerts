@@ -7,8 +7,31 @@
 
 const backtestService = require("./backtestService");
 const strategyService = require("./strategyService");
+const indicatorService = require("./indicatorService");
 
 const OPENAI_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "list_talib_indicators",
+      description:
+        "List available TA-Lib indicators for CUSTOM_RULE_DSL or inspect a specific indicator's parameters.",
+      parameters: {
+        type: "object",
+        properties: {
+          search: {
+            type: "string",
+            description: "Optional substring filter (e.g. 'MOM', 'ROC', 'EMA').",
+          },
+          name: {
+            type: "string",
+            description: "Optional exact indicator name (e.g. 'ULTOSC') to return parameter metadata.",
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -291,6 +314,41 @@ async function executeTool(name, args = {}, context = {}) {
         ok: true,
         data: { valid: true, draftAlert },
         draftAlert,
+      };
+    }
+
+    case "list_talib_indicators": {
+      const exactName = args.name ? String(args.name).trim().toUpperCase() : "";
+      if (exactName) {
+        const meta = indicatorService.getTalibMetadata(exactName);
+        if (!meta) {
+          return { ok: false, error: `Unknown TA-Lib indicator: '${exactName}'.` };
+        }
+        return {
+          ok: true,
+          data: {
+            name: meta.name,
+            group: meta.group,
+            hint: meta.hint,
+            inputs: meta.inputs,
+            optInputs: (meta.optInputs || []).map((o) => ({
+              name: o.name,
+              displayName: o.displayName,
+              defaultValue: o.defaultValue,
+            })),
+          },
+        };
+      }
+      const term = String(args.search || "").trim().toUpperCase();
+      const all = indicatorService.listTalibIndicators();
+      const filtered = term ? all.filter((n) => n.includes(term)) : all;
+      return {
+        ok: true,
+        data: {
+          total: all.length,
+          count: filtered.length,
+          indicators: filtered,
+        },
       };
     }
 

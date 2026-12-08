@@ -23,6 +23,7 @@ function buildSystemPrompt(snapshotIso) {
     "Your job is to help traders inspect their saved strategies, explore the Gunbot Quant strategy catalog, and draft valid strategy presets.",
     "Guardrails:",
     "- Always use `list_strategy_catalog` to verify valid `strategy_code` values and parameter names before proposing a preset.",
+    "- Use `list_talib_indicators` to discover available TA-Lib indicators and their exact parameters when drafting `CUSTOM_RULE_DSL` rules.",
     "- You can use `run_quick_backtest` to test a drafted strategy on historical data and tune parameters before calling `validate_strategy_draft`.",
     "- Always call `validate_strategy_draft` to validate any proposed strategy preset before presenting it as ready.",
     "- For `CUSTOM_RULE_DSL`, `buy_rule` and `sell_rule` must be non-empty strings <= 255 chars using flat identifiers (`close`, `open`, `high`, `low`, `volume`, `rsi`, `ema20`, `ema50`, `sma50`, `sma200`, `bb_upper`, `bb_middle`, `bb_lower`, `macd_hist`, `atr`) or any TA-Lib function `name(period)` (e.g. `rsi(14) < 30 && close > ema(200)`, `mom(10) > 0 && ultosc(7,14,28) < 30`).",
