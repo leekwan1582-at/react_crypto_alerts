@@ -703,10 +703,17 @@ export default function StrategyPage() {
                               selectedStrategy && Number(selectedStrategy.id) === Number(st.id);
                             const handleSelectCard = () =>
                               guardUnsavedChanges(dirty, values, () => {
-                                setSelectedStrategy(st);
-                                setDraftOverride(null);
-                                setStatusMsg(null);
-                                setLocation(`/strategy/${st.id}`);
+                                if (isActive) {
+                                  setSelectedStrategy(null);
+                                  setDraftOverride(null);
+                                  setStatusMsg(null);
+                                  setLocation('/strategy');
+                                } else {
+                                  setSelectedStrategy(st);
+                                  setDraftOverride(null);
+                                  setStatusMsg(null);
+                                  setLocation(`/strategy/${st.id}`);
+                                }
                               });
                             return (
                               <div

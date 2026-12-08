@@ -362,4 +362,26 @@ export async function requestStrategyAiAssist(payload) {
   return data;
 }
 
+export async function fetchIndicators(includeInactive = false) {
+  const { data } = await apiClient.get('/indicators', {
+    params: includeInactive ? { include_inactive: 'true' } : {},
+  });
+  return data;
+}
+
+export async function createIndicator(payload) {
+  const { data } = await apiClient.post('/indicators', payload);
+  return data;
+}
+
+export async function updateIndicator(id, payload) {
+  const { data } = await apiClient.put(`/indicators/${id}`, payload);
+  return data;
+}
+
+export async function deleteIndicator(id) {
+  const { data } = await apiClient.delete(`/indicators/${id}`);
+  return data;
+}
+
 export default apiClient;

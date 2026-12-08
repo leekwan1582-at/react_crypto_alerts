@@ -3118,6 +3118,85 @@ router.post("/api/strategy/ai-assist", requireAuth, async (req, res, next) => {
 });
 
 /**
+ * Route: GET /api/indicators
+ * @description Lists active whitelisted indicators (or all for admins).
+ */
+router.get("/api/indicators", requireAuth, async (req, res, next) => {
+  try {
+    const indicatorCrudService = require("../services/indicatorCrudService");
+    const isAdmin = String(req.user?.role || "").toUpperCase() === "ADMIN";
+    const includeInactive = isAdmin && req.query?.include_inactive === "true";
+    const indicators = await indicatorCrudService.listIndicators({ includeInactive });
+    return res.json({ success: true, indicators });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Route: POST /api/indicators
+ * @description Admin-only: creates & sandbox-validates a whitelisted indicator.
+ */
+router.post("/api/indicators", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const indicatorCrudService = require("../services/indicatorCrudService");
+    const { valid, errors, cleaned } = await indicatorCrudService.validateIndicatorPayload(
+      req.body || {}
+    );
+    if (!valid) {
+      return res.status(400).json({ success: false, error: errors.join(" "), errors });
+    }
+    const indicator = await indicatorCrudService.createIndicator(req.user.id, cleaned);
+    return res.status(201).json({ success: true, indicator });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Route: PUT /api/indicators/:id
+ * @description Admin-only: updates & re-validates a whitelisted indicator.
+ */
+router.put("/api/indicators/:id", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const indicatorCrudService = require("../services/indicatorCrudService");
+    const { valid, errors, cleaned } = await indicatorCrudService.validateIndicatorPayload(
+      req.body || {}
+    );
+    if (!valid) {
+      return res.status(400).json({ success: false, error: errors.join(" "), errors });
+    }
+    const indicator = await indicatorCrudService.updateIndicator(
+      Number(req.params.id),
+      cleaned
+    );
+    if (!indicator) {
+      return res.status(404).json({ success: false, error: "Indicator not found." });
+    }
+    return res.json({ success: true, indicator });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Route: DELETE /api/indicators/:id
+ * @description Admin-only: deletes a whitelisted indicator.
+ */
+router.delete("/api/indicators/:id", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const indicatorCrudService = require("../services/indicatorCrudService");
+    const deleted = await indicatorCrudService.deleteIndicator(Number(req.params.id));
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: "Indicator not found." });
+    }
+    return res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * Route: PUT /api/strategy/:id
  * @description Full update of a single strategy owned by the authenticated user.
  */

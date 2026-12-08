@@ -138,6 +138,18 @@ const OPENAI_TOOLS = [
   {
     type: "function",
     function: {
+      name: "list_talib_indicators",
+      description:
+        "List all supported CUSTOM_RULE_DSL indicator tokens (built-in + admin-whitelisted indicators).",
+      parameters: {
+        type: "object",
+        properties: {},
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "create_alert_draft",
       description:
         "Draft a live price/indicator alert configuration for the user to review and deploy.",
@@ -290,6 +302,38 @@ async function executeTool(name, args = {}, context = {}) {
             sharpeRatio: summary.sharpeRatio ?? summary.sharpe_ratio ?? null,
             totalTrades: summary.totalTrades ?? summary.total_trades ?? null,
           },
+        },
+      };
+    }
+
+    case "list_talib_indicators": {
+      const builtin = [
+        { dsl_token: "rsi", name: "RSI (14)", source: "builtin" },
+        { dsl_token: "ema9", name: "EMA (9)", source: "builtin" },
+        { dsl_token: "ema50", name: "EMA (50)", source: "builtin" },
+        { dsl_token: "bb_lower", name: "Bollinger Band Lower", source: "builtin" },
+        { dsl_token: "bb_upper", name: "Bollinger Band Upper", source: "builtin" },
+        { dsl_token: "close", name: "Close Price", source: "builtin" },
+      ];
+      let whitelisted = [];
+      try {
+        const indicatorCrudService = require("./indicatorCrudService");
+        const rows = await indicatorCrudService.listIndicators({ includeInactive: false });
+        whitelisted = rows.map((r) => ({
+          dsl_token: r.dsl_token,
+          name: r.name,
+          description: r.description,
+          default_params: r.default_params,
+          source: "whitelisted",
+        }));
+      } catch {
+        whitelisted = [];
+      }
+      return {
+        ok: true,
+        data: {
+          count: builtin.length + whitelisted.length,
+          indicators: [...builtin, ...whitelisted],
         },
       };
     }
