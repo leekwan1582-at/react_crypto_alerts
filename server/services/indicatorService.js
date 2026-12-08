@@ -6,13 +6,11 @@
  * @module services/indicatorService
  */
 
-const talib = require("talib");
+const { Functions, InputType, OptInputType, OutputType } = require("ta-lib/abstract");
 
-const TALIB_FUNCTION_SET = new Set(
-  (Array.isArray(talib.functions) ? talib.functions : []).map((f) =>
-    String(f.name || "").toUpperCase()
-  )
-);
+const INPUT_TYPE_NAMES = { [InputType.PRICE]: "price", [InputType.REAL]: "real", [InputType.INTEGER]: "integer" };
+
+const TALIB_FUNCTION_SET = new Set(Functions.all().map((f) => f.name));
 
 /**
  * Returns all available TA-Lib indicator names (uppercase).
@@ -23,23 +21,33 @@ function listTalibIndicators() {
 }
 
 /**
- * Returns TA-Lib metadata (`talib.explain`) for an indicator name, or null if unsupported.
+ * Returns TA-Lib metadata for an indicator name, or null if unsupported.
  * @param {string} name
  * @returns {object|null}
  */
 function getTalibMetadata(name) {
   const upper = String(name || "").trim().toUpperCase();
   if (!TALIB_FUNCTION_SET.has(upper)) return null;
-  try {
-    return talib.explain(upper);
-  } catch {
-    return null;
-  }
+  const info = Functions.byName(upper);
+  return {
+    name: info.name,
+    group: info.group,
+    hint: info.hint,
+    inputs: info.inputs.map((i) => ({ name: i.paramName, type: INPUT_TYPE_NAMES[i.type] })),
+    optInputs: info.optInputs.map((o) => ({
+      name: o.paramName,
+      displayName: o.displayName,
+      hint: o.hint,
+      defaultValue: o.defaultValue,
+      ...(o.min !== undefined ? { min: o.min, max: o.max } : {}),
+    })),
+    outputs: info.outputs.map((o) => ({ name: o.paramName })),
+  };
 }
 
 /**
  * Dynamically executes any TA-Lib indicator against OHLCV candles,
- * left-padding `begIndex` warm-up slots with `null` so the returned array
+ * left-padding `begIdx` warm-up slots with `null` so the returned array
  * aligns 1:1 with `candles.length`.
  *
  * @param {string} name - TA-Lib function name (e.g. 'MOM', 'ROC', 'ULTOSC', 'ADX').
@@ -52,48 +60,47 @@ function calculateTalibIndicator(name, candles, positionalArgs = []) {
   if (len === 0) return [];
 
   const upper = String(name || "").trim().toUpperCase();
-  const meta = getTalibMetadata(upper);
-  if (!meta) return Array(len).fill(null);
+  if (!TALIB_FUNCTION_SET.has(upper)) return Array(len).fill(null);
+  const info = Functions.byName(upper);
 
-  const execParams = {
-    name: upper,
-    startIdx: 0,
-    endIdx: len - 1,
-    open: candles.map((c) => Number(c.open) || 0),
-    high: candles.map((c) => Number(c.high) || 0),
-    low: candles.map((c) => Number(c.low) || 0),
-    close: candles.map((c) => Number(c.close) || 0),
-    volume: candles.map((c) => Number(c.volume) || 0),
-    inReal: candles.map((c) => Number(c.close) || 0),
-  };
-
-  const optInputs = Array.isArray(meta.optInputs) ? meta.optInputs : [];
-  for (let i = 0; i < optInputs.length; i++) {
-    const opt = optInputs[i];
-    const rawVal = positionalArgs[i];
-    execParams[opt.name] =
-      rawVal !== undefined && rawVal !== null && Number.isFinite(Number(rawVal))
-        ? Number(rawVal)
-        : opt.defaultValue;
+  // Single-series indicators read the close; one that needs two series (CORREL, BETA) is unsupported.
+  if (info.inputs.filter((i) => i.type !== InputType.PRICE).length > 1) {
+    return Array(len).fill(null);
   }
 
-  try {
-    const res = talib.execute(execParams);
-    const begIndex = Number.isInteger(res?.begIndex) ? res.begIndex : 0;
-    const outObj = res?.result || {};
-    const primaryKey =
-      outObj.outReal !== undefined
-        ? "outReal"
-        : Object.keys(outObj)[0];
-    const rawSeries = Array.isArray(outObj[primaryKey]) ? outObj[primaryKey] : [];
+  const close = Float64Array.from(candles, (c) => Number(c.close) || 0);
+  const prices = {
+    open: Float64Array.from(candles, (c) => Number(c.open) || 0),
+    high: Float64Array.from(candles, (c) => Number(c.high) || 0),
+    low: Float64Array.from(candles, (c) => Number(c.low) || 0),
+    close,
+    volume: Float64Array.from(candles, (c) => Number(c.volume) || 0),
+  };
 
-    const padded = Array(Math.min(begIndex, len)).fill(null);
-    for (let i = 0; i < rawSeries.length && padded.length < len; i++) {
-      const v = rawSeries[i];
-      padded.push(typeof v === "number" && Number.isFinite(v) ? v : null);
-    }
-    while (padded.length < len) {
-      padded.push(null);
+  try {
+    const call = info.newCall();
+    info.inputs.forEach((input, i) => {
+      if (input.type === InputType.PRICE) call.setPriceInput(i, prices);
+      else call.setInput(i, close);
+    });
+    info.optInputs.forEach((opt, i) => {
+      const rawVal = positionalArgs[i];
+      if (rawVal !== undefined && rawVal !== null && Number.isFinite(Number(rawVal))) {
+        const isInteger = opt.type === OptInputType.INTEGER_RANGE || opt.type === OptInputType.INTEGER_LIST;
+        call.setOptInput(i, isInteger ? Math.trunc(Number(rawVal)) : Number(rawVal));
+      }
+    });
+    const outputs = info.outputs.map((o) => (o.type === OutputType.REAL ? new Float64Array(len) : new Int32Array(len)));
+    outputs.forEach((out, i) => call.setOutput(i, out));
+
+    const { begIdx, count } = call.call(0, len - 1);
+    const primary = Math.max(0, info.outputs.findIndex((o) => o.paramName === "outReal"));
+    const rawSeries = outputs[primary];
+
+    const padded = Array(len).fill(null);
+    for (let k = 0; k < count && begIdx + k < len; k++) {
+      const v = rawSeries[k];
+      padded[begIdx + k] = Number.isFinite(v) ? v : null;
     }
     return padded;
   } catch {

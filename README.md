@@ -44,7 +44,7 @@
 ## Technologies Used
 
 - **Frontend (`/client`):** React 19, Vite 7, Wouter, Jotai, Formik, Yup, Axios, Bootstrap 5, ApexCharts, SweetAlert2, Vitest, ESLint
-- **Backend (`/server`):** Node.js, Express 5, MySQL (`mysql2/promise`), EJS, CCXT, `talib`, `dotenv`
+- **Backend (`/server`):** Node.js, Express 5, MySQL (`mysql2/promise`), EJS, CCXT, `ta-lib`, `dotenv`
 - **AI Providers:** Google Gemini (OpenAI-compatible endpoint) or local `llama-server` (`granite-4.2-3b-Q4_K_M.gguf` via Docker)
 
 ---
