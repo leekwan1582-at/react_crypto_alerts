@@ -37,7 +37,7 @@ async function callLLM(messages, tools = [], options = {}) {
     .toLowerCase();
 
   const temperature =
-    typeof options.temperature === "number" ? options.temperature : 0.1;
+    typeof options.temperature === "number" ? options.temperature : 0.5;
 
   let url;
   const headers = { "Content-Type": "application/json" };

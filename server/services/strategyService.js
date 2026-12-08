@@ -13,7 +13,13 @@ const VALID_TIMEFRAMES = ["15m", "1h", "4h", "1d", "1w"];
 const VALID_STRATEGY_CODES = new Set(
   backtestService.STRATEGIES_CATALOG.map((s) => s.code)
 );
-const DSL_TOKEN_REGEX = /^[a-zA-Z0-9_.\s<>=&|!-]+$/;
+const indicatorService = require("./indicatorService");
+const FLAT_DSL_IDENTIFIERS = new Set([
+  "close", "open", "high", "low", "volume",
+  "rsi", "ema20", "ema50", "sma50", "sma200",
+  "bb_upper", "bb_middle", "bb_lower", "macd_hist", "atr",
+]);
+const DSL_TOKEN_REGEX = /^[a-zA-Z0-9_.,()\s<>=&|!-]+$/;
 
 /**
  * Strips HTML tags and trims a strategy name.
@@ -45,6 +51,42 @@ function validateDslRule(ruleText, fieldName) {
   if (!DSL_TOKEN_REGEX.test(trimmed)) {
     return `${fieldName} contains disallowed characters.`;
   }
+  if (/[a-zA-Z_]\.[a-zA-Z_]/.test(trimmed) || /(^|[^=<>!])=([^=]|$)/.test(trimmed)) {
+    return `${fieldName} contains disallowed property access or assignment.`;
+  }
+
+  // Validate function calls against TA-Lib registry & parameter bounds
+  const fnCallRegex = /([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([^)]*)\)/g;
+  let match;
+  while ((match = fnCallRegex.exec(trimmed)) !== null) {
+    const fnName = match[1].toUpperCase();
+    const meta = indicatorService.getTalibMetadata(fnName);
+    if (!meta) {
+      return `${fieldName} references unsupported indicator '${match[1]}'.`;
+    }
+    const rawArgs = match[2].trim();
+    const args = rawArgs ? rawArgs.split(",").map((s) => s.trim()) : [];
+    const maxArgs = Array.isArray(meta.optInputs) ? meta.optInputs.length : 0;
+    if (args.length > maxArgs) {
+      return `${fieldName} passes too many arguments to '${match[1]}'.`;
+    }
+    for (const arg of args) {
+      const num = Number(arg);
+      if (!Number.isFinite(num) || num <= 0 || num > 500) {
+        return `${fieldName} has invalid parameter '${arg}' for '${match[1]}' (must be 1..500).`;
+      }
+    }
+  }
+
+  // Validate bare identifiers (excluding function names already checked)
+  const strippedCalls = trimmed.replace(/([a-zA-Z_][a-zA-Z0-9_]*)\s*\([^)]*\)/g, " ");
+  const bareIds = strippedCalls.match(/[a-zA-Z_][a-zA-Z0-9_]*/g) || [];
+  for (const id of bareIds) {
+    if (!FLAT_DSL_IDENTIFIERS.has(id)) {
+      return `${fieldName} references unknown identifier '${id}'.`;
+    }
+  }
+
   return null;
 }
 

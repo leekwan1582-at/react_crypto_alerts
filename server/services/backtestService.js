@@ -649,6 +649,10 @@ function precomputeIndicators(candles, strategyCode, params) {
  * Safe declarative expression evaluator for `#06 CUSTOM_RULE_DSL` (no `eval` or `Function`).
  * Supports `&&`, `||`, `<`, `<=`, `>`, `>=` across indicator variables.
  */
+function normalizeDslToken(token) {
+  return token.replace(/\s*\(\s*/g, "(").replace(/\s*,\s*/g, ",").replace(/\s*\)/g, ")");
+}
+
 function evaluateCustomRuleDSL(ruleText, env) {
   if (!ruleText || typeof ruleText !== "string") return false;
   const orBranches = ruleText.split("||").map((s) => s.trim()).filter(Boolean);
@@ -656,12 +660,16 @@ function evaluateCustomRuleDSL(ruleText, env) {
     const andClauses = branch.split("&&").map((s) => s.trim()).filter(Boolean);
     let allPass = andClauses.length > 0;
     for (const clause of andClauses) {
-      const match = clause.match(/^([a-zA-Z0-9_]+)\s*(<=|>=|<|>)\s*([a-zA-Z0-9_.-]+)$/);
+      const match = clause.match(
+        /^([a-zA-Z_][a-zA-Z0-9_]*(?:\([^)]*\))?)\s*(<=|>=|<|>)\s*([a-zA-Z0-9_.-]+(?:\([^)]*\))?)$/
+      );
       if (!match) {
         allPass = false;
         break;
       }
-      const [, lhsKey, op, rhsToken] = match;
+      const [, rawLhs, op, rawRhs] = match;
+      const lhsKey = normalizeDslToken(rawLhs);
+      const rhsToken = normalizeDslToken(rawRhs);
       const lhsVal = env[lhsKey];
       const rhsVal = Number.isFinite(Number(rhsToken)) ? Number(rhsToken) : env[rhsToken];
       if (lhsVal === null || lhsVal === undefined || rhsVal === null || rhsVal === undefined) {
@@ -1058,6 +1066,24 @@ function evaluateBarSignal(i, candles, indicators, strategyCode, params, openPos
   }
 
   if (strategyCode === "CUSTOM_RULE_DSL") {
+    if (!indicators.talibSeries) {
+      indicators.talibSeries = {};
+      const ruleCombined = `${params.entry_rule || ""} ${params.exit_rule || ""}`;
+      const fnRegex = /([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([^)]*)\)/g;
+      let m;
+      while ((m = fnRegex.exec(ruleCombined)) !== null) {
+        const key = normalizeDslToken(m[0]);
+        if (!indicators.talibSeries[key]) {
+          const args = m[2].trim() ? m[2].split(",").map((s) => Number(s.trim())) : [];
+          indicators.talibSeries[key] = indicatorService.calculateTalibIndicator(
+            m[1],
+            candles,
+            args
+          );
+        }
+      }
+    }
+
     const bb = indicators.bb?.[i];
     const env = {
       close,
@@ -1076,6 +1102,9 @@ function evaluateBarSignal(i, candles, indicators, strategyCode, params, openPos
       macd_hist: indicators.macd?.histogram?.[i] ?? null,
       atr: indicators.atr14[i],
     };
+    for (const [k, series] of Object.entries(indicators.talibSeries)) {
+      env[k] = series[i] ?? null;
+    }
     return {
       enter: !openPosition && evaluateCustomRuleDSL(params.entry_rule, env),
       dca: false,
