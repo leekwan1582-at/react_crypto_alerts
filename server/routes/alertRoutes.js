@@ -3044,41 +3044,6 @@ router.get("/api/strategy/ai-config", requireAuth, (req, res) => {
   });
 });
 
-router.get("/api/strategy/:id", requireAuth, async (req, res, next) => {
-  try {
-    const strategyId = parseInt(req.params.id, 10);
-    if (isNaN(strategyId) || strategyId <= 0) {
-      return res.status(400).json({ success: false, error: "Invalid strategy ID" });
-    }
-    const strategy = await strategyService.getStrategyById(req.user.id, strategyId);
-    if (!strategy) {
-      return res.status(404).json({ success: false, error: "Strategy not found" });
-    }
-    return res.json({ success: true, strategy });
-  } catch (err) {
-    next(err);
-  }
-});
-
-/**
- * Route: POST /api/strategy
- * @description Creates a single validated Gunbot Quant strategy preset.
- */
-router.post("/api/strategy", requireAuth, async (req, res, next) => {
-  try {
-    const { valid, errors, cleaned } = strategyService.validateStrategyPayload(req.body || {}, {
-      partial: false,
-    });
-    if (!valid) {
-      return res.status(400).json({ success: false, error: errors.join(" "), errors });
-    }
-    const strategy = await strategyService.createStrategy(req.user.id, cleaned);
-    return res.status(201).json({ success: true, strategy });
-  } catch (err) {
-    next(err);
-  }
-});
-
 /**
  * Route: POST /api/strategy/ai-assist
  * @description Runs the AI strategy agent loop with tool-calling support.
@@ -3113,6 +3078,41 @@ router.post("/api/strategy/ai-assist", requireAuth, async (req, res, next) => {
         error: err.message,
       });
     }
+    next(err);
+  }
+});
+
+router.get("/api/strategy/:id", requireAuth, async (req, res, next) => {
+  try {
+    const strategyId = parseInt(req.params.id, 10);
+    if (isNaN(strategyId) || strategyId <= 0) {
+      return res.status(400).json({ success: false, error: "Invalid strategy ID" });
+    }
+    const strategy = await strategyService.getStrategyById(req.user.id, strategyId);
+    if (!strategy) {
+      return res.status(404).json({ success: false, error: "Strategy not found" });
+    }
+    return res.json({ success: true, strategy });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Route: POST /api/strategy
+ * @description Creates a single validated Gunbot Quant strategy preset.
+ */
+router.post("/api/strategy", requireAuth, async (req, res, next) => {
+  try {
+    const { valid, errors, cleaned } = strategyService.validateStrategyPayload(req.body || {}, {
+      partial: false,
+    });
+    if (!valid) {
+      return res.status(400).json({ success: false, error: errors.join(" "), errors });
+    }
+    const strategy = await strategyService.createStrategy(req.user.id, cleaned);
+    return res.status(201).json({ success: true, strategy });
+  } catch (err) {
     next(err);
   }
 });

@@ -519,6 +519,15 @@ export default function Navbar({
                           <span>Manage Exchanges</span>
                         </button>
                       </li>
+                      <li>
+                        <Link
+                          href="/admin/indicators"
+                          className="dropdown-item d-flex align-items-center gap-2"
+                        >
+                          <span>📐</span>
+                          <span>Manage Indicators</span>
+                        </Link>
+                      </li>
                     </>
                   )}
 

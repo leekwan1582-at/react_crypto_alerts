@@ -1,0 +1,130 @@
+flowchart LR
+
+subgraph 0["server"]
+subgraph 1["config"]
+2["chartConfig.js"]
+3["db.js"]
+end
+subgraph 4["docs"]
+5["openapi.json"]
+end
+6["index.js"]
+subgraph 7["middleware"]
+8["authMiddleware.js"]
+end
+subgraph 9["node_modules"]
+subgraph A["dotenv"]
+subgraph B["dist"]
+C["index.cjs"]
+end
+end
+subgraph D["express"]
+E["index.js"]
+end
+subgraph F["mysql2"]
+G["promise.js"]
+end
+subgraph H["talib"]
+I["index.js"]
+end
+end
+subgraph J["repositories"]
+K["alertRepository.js"]
+L["assetRepository.js"]
+M["notificationRepository.js"]
+N["reportRepository.js"]
+O["strategyRepository.js"]
+P["tokenRepository.js"]
+end
+subgraph Q["routes"]
+R["alertRoutes.js"]
+end
+S["seed.js"]
+subgraph T["services"]
+U["analysisService.js"]
+V["authService.js"]
+W["backtestService.js"]
+X["cryptoService.js"]
+Y["geminiService.js"]
+Z["indicatorService.js"]
+10["llmClient.js"]
+11["notificationService.js"]
+12["priceService.js"]
+13["schedulerService.js"]
+14["sentimentService.js"]
+15["sseService.js"]
+16["strategyAgentLoop.js"]
+17["strategyAgentTools.js"]
+18["strategyService.js"]
+19["tokenService.js"]
+end
+end
+2-->C
+3-->C
+3-->G
+6-->R
+6-->13
+6-->C
+6-->E
+8-->V
+8-->19
+K-->3
+L-->3
+M-->3
+N-->3
+O-->3
+P-->3
+R-->2
+R-->3
+R-->5
+R-->8
+R-->S
+R-->U
+R-->V
+R-->W
+R-->X
+R-->11
+R-->12
+R-->13
+R-->15
+R-->16
+R-->18
+R-->19
+R-->E
+S-->V
+S-->X
+S-->C
+S-->G
+U-->L
+U-->N
+U-->Y
+U-->Z
+U-->14
+V-->C
+W-->Y
+W-->Z
+X-->C
+Y-->C
+Z-->I
+11-->M
+11-->X
+11-->C
+12-->2
+12-->3
+12-->K
+12-->L
+12-->Z
+12-->11
+12-->15
+13-->11
+13-->12
+13-->C
+16-->10
+16-->17
+17-->W
+17-->Z
+17-->18
+18-->O
+18-->W
+18-->Z
+19-->P
