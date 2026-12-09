@@ -8,7 +8,7 @@ const pool = require("../config/db");
 
 async function listActive() {
   const [rows] = await pool.query(
-    `SELECT id, dsl_token, name, description, formula_code, default_params_json, is_active, created_by, created_at, updated_at
+    `SELECT id, dsl_token, name, description, engine, formula_code, default_params_json, is_active, created_by, created_at, updated_at
      FROM whitelisted_indicators
      WHERE is_active = TRUE
      ORDER BY dsl_token ASC`
@@ -18,7 +18,7 @@ async function listActive() {
 
 async function listAll() {
   const [rows] = await pool.query(
-    `SELECT id, dsl_token, name, description, formula_code, default_params_json, is_active, created_by, created_at, updated_at
+    `SELECT id, dsl_token, name, description, engine, formula_code, default_params_json, is_active, created_by, created_at, updated_at
      FROM whitelisted_indicators
      ORDER BY dsl_token ASC`
   );
@@ -27,7 +27,7 @@ async function listAll() {
 
 async function findById(id) {
   const [rows] = await pool.query(
-    `SELECT id, dsl_token, name, description, formula_code, default_params_json, is_active, created_by, created_at, updated_at
+    `SELECT id, dsl_token, name, description, engine, formula_code, default_params_json, is_active, created_by, created_at, updated_at
      FROM whitelisted_indicators
      WHERE id = ?`,
     [id]
@@ -37,7 +37,7 @@ async function findById(id) {
 
 async function findByToken(dslToken) {
   const [rows] = await pool.query(
-    `SELECT id, dsl_token, name, description, formula_code, default_params_json, is_active, created_by, created_at, updated_at
+    `SELECT id, dsl_token, name, description, engine, formula_code, default_params_json, is_active, created_by, created_at, updated_at
      FROM whitelisted_indicators
      WHERE dsl_token = ?`,
     [dslToken]
@@ -49,6 +49,7 @@ async function createIndicator({
   dslToken,
   name,
   description,
+  engine = "sandbox",
   formulaCode,
   defaultParamsJson,
   isActive,
@@ -56,13 +57,14 @@ async function createIndicator({
 }) {
   const [result] = await pool.query(
     `INSERT INTO whitelisted_indicators
-      (dsl_token, name, description, formula_code, default_params_json, is_active, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      (dsl_token, name, description, engine, formula_code, default_params_json, is_active, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       dslToken,
       name,
       description || null,
-      formulaCode,
+      engine,
+      formulaCode || null,
       defaultParamsJson,
       Boolean(isActive),
       createdBy,
@@ -73,17 +75,18 @@ async function createIndicator({
 
 async function updateIndicator(
   id,
-  { dslToken, name, description, formulaCode, defaultParamsJson, isActive }
+  { dslToken, name, description, engine = "sandbox", formulaCode, defaultParamsJson, isActive }
 ) {
   const [result] = await pool.query(
     `UPDATE whitelisted_indicators
-     SET dsl_token = ?, name = ?, description = ?, formula_code = ?, default_params_json = ?, is_active = ?
+     SET dsl_token = ?, name = ?, description = ?, engine = ?, formula_code = ?, default_params_json = ?, is_active = ?
      WHERE id = ?`,
     [
       dslToken,
       name,
       description || null,
-      formulaCode,
+      engine,
+      formulaCode || null,
       defaultParamsJson,
       Boolean(isActive),
       id,

@@ -42,3 +42,16 @@ test("runIndicatorInSandbox blocks process access and terminates infinite loops"
     /timed out|Script execution timed out/i
   );
 });
+
+test("validateIndicatorPayload accepts engine='talib' without formula_code", async () => {
+  const res = await validateIndicatorPayload({
+    dsl_token: "rsi",
+    name: "TA-Lib RSI",
+    engine: "talib",
+    default_params: { period: 14 },
+  });
+
+  assert.equal(res.valid, true);
+  assert.equal(res.cleaned.engine, "talib");
+  assert.equal(res.cleaned.formulaCode, null);
+});

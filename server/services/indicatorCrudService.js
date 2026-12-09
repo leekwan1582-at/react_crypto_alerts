@@ -34,7 +34,8 @@ function formatIndicatorRow(row) {
     dsl_token: row.dsl_token,
     name: row.name,
     description: row.description || "",
-    formula_code: row.formula_code,
+    engine: row.engine || "sandbox",
+    formula_code: row.formula_code || "",
     default_params,
     is_active: Boolean(row.is_active),
     created_by: row.created_by,
@@ -57,9 +58,14 @@ async function validateIndicatorPayload(payload = {}) {
     errors.push("name must be between 2 and 100 characters.");
   }
 
+  const engine = String(payload.engine || "sandbox").trim().toLowerCase();
+  if (!["talib", "sandbox"].includes(engine)) {
+    errors.push("engine must be 'talib' or 'sandbox'.");
+  }
+
   const formula_code = String(payload.formula_code || "").trim();
-  if (!formula_code) {
-    errors.push("formula_code is required.");
+  if (engine === "sandbox" && !formula_code) {
+    errors.push("formula_code is required when engine is 'sandbox'.");
   }
 
   let default_params = {};
@@ -79,20 +85,22 @@ async function validateIndicatorPayload(payload = {}) {
     return { valid: false, errors };
   }
 
-  try {
-    const dryRun = await runIndicatorInSandbox(
-      formula_code,
-      SAMPLE_CANDLES,
-      default_params,
-      150
-    );
-    if (!Array.isArray(dryRun) || dryRun.length !== SAMPLE_CANDLES.length) {
-      errors.push(
-        `Sandbox dry-run must return an array of length ${SAMPLE_CANDLES.length} (got ${dryRun?.length}).`
+  if (engine === "sandbox") {
+    try {
+      const dryRun = await runIndicatorInSandbox(
+        formula_code,
+        SAMPLE_CANDLES,
+        default_params,
+        150
       );
+      if (!Array.isArray(dryRun) || dryRun.length !== SAMPLE_CANDLES.length) {
+        errors.push(
+          `Sandbox dry-run must return an array of length ${SAMPLE_CANDLES.length} (got ${dryRun?.length}).`
+        );
+      }
+    } catch (err) {
+      errors.push(`Sandbox dry-run failed: ${err.message}`);
     }
-  } catch (err) {
-    errors.push(`Sandbox dry-run failed: ${err.message}`);
   }
 
   if (errors.length > 0) {
@@ -106,7 +114,8 @@ async function validateIndicatorPayload(payload = {}) {
       dslToken: dsl_token,
       name,
       description: String(payload.description || "").trim().slice(0, 255),
-      formulaCode: formula_code,
+      engine,
+      formulaCode: engine === "talib" ? null : formula_code,
       defaultParamsJson: JSON.stringify(default_params),
       isActive: payload.is_active !== undefined ? Boolean(payload.is_active) : true,
     },
@@ -137,11 +146,25 @@ async function deleteIndicator(id) {
   return indicatorRepository.deleteById(id);
 }
 
+async function computeWhitelistedIndicator(indicator, candles = [], params = {}) {
+  const mergedParams = { ...(indicator.default_params || {}), ...params };
+  if (indicator.engine === "talib") {
+    const indicatorService = require("./indicatorService");
+    return indicatorService.calculateTalibIndicator(
+      indicator.dsl_token.toUpperCase(),
+      candles,
+      mergedParams
+    );
+  }
+  return runIndicatorInSandbox(indicator.formula_code, candles, mergedParams, 150);
+}
+
 module.exports = {
   validateIndicatorPayload,
   listIndicators,
   createIndicator,
   updateIndicator,
   deleteIndicator,
+  computeWhitelistedIndicator,
   formatIndicatorRow,
 };
