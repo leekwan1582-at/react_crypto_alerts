@@ -298,13 +298,17 @@ async function seedIndicators() {
 
   const existingTokens = new Set(DEFAULT_INDICATORS.map((i) => i.dsl_token));
   const ALL_INDICATORS = [
-    ...DEFAULT_INDICATORS,
+    ...DEFAULT_INDICATORS.map((ind) => ({
+      ...ind,
+      engine: ind.dsl_token === "supertrend" ? "sandbox" : "talib",
+    })),
     ...TALIB_EXTRA_TOKENS.filter((t) => !existingTokens.has(t)).map((token) => ({
       dsl_token: token,
       name: `TA-Lib ${token.toUpperCase()}`,
       description: `TA-Lib indicator (${token.toUpperCase()})`,
+      engine: "talib",
       default_params: { period: 14 },
-      formula_code: `return candles.map((c) => c.close);`,
+      formula_code: null,
     })),
   ];
 
@@ -319,11 +323,12 @@ async function seedIndicators() {
   for (const ind of ALL_INDICATORS) {
     await pool.query(
       `INSERT INTO whitelisted_indicators
-        (dsl_token, name, description, formula_code, default_params_json, is_active, created_by)
-       VALUES (?, ?, ?, ?, ?, TRUE, ?)
+        (dsl_token, name, description, engine, formula_code, default_params_json, is_active, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, TRUE, ?)
        ON DUPLICATE KEY UPDATE
          name = VALUES(name),
          description = VALUES(description),
+         engine = VALUES(engine),
          formula_code = VALUES(formula_code),
          default_params_json = VALUES(default_params_json),
          is_active = TRUE`,
@@ -331,7 +336,8 @@ async function seedIndicators() {
         ind.dsl_token,
         ind.name,
         ind.description,
-        ind.formula_code.trim(),
+        ind.engine || "sandbox",
+        ind.formula_code ? ind.formula_code.trim() : null,
         JSON.stringify(ind.default_params),
         createdBy,
       ]
