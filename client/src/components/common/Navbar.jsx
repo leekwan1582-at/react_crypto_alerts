@@ -307,7 +307,7 @@ export default function Navbar({
       <div className="container-fluid">
         <Link href="/" className="navbar-brand fw-bold d-flex align-items-center me-3 text-decoration-none">
           <span className="badge bg-warning text-dark me-2">D1</span>
-          <span>CryptoAlert SG</span>
+          <span>StratLab AI</span>
         </Link>
 
         {/* Mobile Quick Controls */}

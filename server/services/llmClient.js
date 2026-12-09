@@ -14,10 +14,11 @@ const DEFAULT_LLAMA_BASE_URL =
 const DEFAULT_LLAMA_MODEL = process.env.LLAMA_MODEL || "local-model";
 
 class LLMRequestError extends Error {
-  constructor(message, status = 502) {
+  constructor(message, status = 502, details = null) {
     super(message);
     this.name = "LLMRequestError";
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -92,7 +93,7 @@ async function callLLM(messages, tools = [], options = {}) {
       data?.error?.message ||
       data?.message ||
       `LLM request failed with HTTP ${response.status}`;
-    throw new LLMRequestError(errMsg, response.status || 502);
+    throw new LLMRequestError(errMsg, response.status || 502, data);
   }
 
   return {

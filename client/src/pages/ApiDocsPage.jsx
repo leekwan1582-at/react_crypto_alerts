@@ -51,7 +51,7 @@ export default function ApiDocsPage() {
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
           <div>
             <h3 className="fw-bold mb-1">
-              📖 {spec?.info?.title || 'CryptoAlert SG REST API Documentation'}
+              📖 {spec?.info?.title || 'StratLab AI REST API Documentation'}
             </h3>
             <small className="text-secondary">
               OpenAPI {spec?.openapi || '3.0.3'} • Version {spec?.info?.version || '1.0.0'}

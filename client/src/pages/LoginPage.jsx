@@ -47,7 +47,7 @@ export default function LoginPage() {
             <div className="card-header bg-dark text-white text-center py-3">
               <div className="fw-bold fs-5 d-flex align-items-center justify-content-center gap-2">
                 <span className="badge bg-warning text-dark">D1</span>
-                <span>CryptoAlert SG</span>
+                <span>StratLab AI</span>
               </div>
               <small className="text-secondary">
                 Sign in to access Daily Alerts &amp; 200W SMA Intelligence
@@ -119,7 +119,7 @@ export default function LoginPage() {
             </div>
 
             <div className="card-footer bg-body-tertiary text-center py-3 small">
-              <span className="text-secondary me-1">New to CryptoAlert SG?</span>
+              <span className="text-secondary me-1">New to StratLab AI?</span>
               <Link href="/register" className="fw-semibold text-decoration-none">
                 Create Trader Account
               </Link>

@@ -3045,12 +3045,66 @@ router.get("/api/strategy/ai-config", requireAuth, (req, res) => {
 });
 
 /**
+ * Route: GET /api/strategy/ai-conversations
+ * @description Lists saved AI chatbot conversations for the authenticated user.
+ */
+router.get("/api/strategy/ai-conversations", requireAuth, async (req, res, next) => {
+  try {
+    const strategyChatService = require("../services/strategyChatService");
+    const conversations = await strategyChatService.listConversations(req.user.id);
+    return res.json({ success: true, conversations });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Route: GET /api/strategy/ai-conversations/:id/messages
+ * @description Loads messages for a specific AI chatbot conversation (IDOR-safe).
+ */
+router.get("/api/strategy/ai-conversations/:id/messages", requireAuth, async (req, res, next) => {
+  try {
+    const strategyChatService = require("../services/strategyChatService");
+    const data = await strategyChatService.getConversationMessages(
+      req.user.id,
+      Number(req.params.id)
+    );
+    if (!data) {
+      return res.status(404).json({ success: false, error: "Conversation not found." });
+    }
+    return res.json({ success: true, ...data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Route: DELETE /api/strategy/ai-conversations/:id
+ * @description Deletes an AI chatbot conversation (IDOR-safe).
+ */
+router.delete("/api/strategy/ai-conversations/:id", requireAuth, async (req, res, next) => {
+  try {
+    const strategyChatService = require("../services/strategyChatService");
+    const deleted = await strategyChatService.deleteConversation(
+      req.user.id,
+      Number(req.params.id)
+    );
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: "Conversation not found." });
+    }
+    return res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * Route: POST /api/strategy/ai-assist
- * @description Runs the AI strategy agent loop with tool-calling support.
+ * @description Runs the AI strategy agent loop with multi-turn MariaDB persistence.
  */
 router.post("/api/strategy/ai-assist", requireAuth, async (req, res, next) => {
   try {
-    const { runStrategyAgent } = require("../services/strategyAgentLoop");
+    const strategyChatService = require("../services/strategyChatService");
     const prompt = String(req.body?.prompt || "").trim();
     if (!prompt || prompt.length > 4000) {
       return res.status(400).json({
@@ -3059,8 +3113,9 @@ router.post("/api/strategy/ai-assist", requireAuth, async (req, res, next) => {
       });
     }
 
-    const result = await runStrategyAgent({
+    const result = await strategyChatService.sendChatMessage({
       userId: req.user.id,
+      conversationId: req.body?.conversation_id || null,
       prompt,
       currentStrategy: req.body?.currentStrategy || null,
       maxSteps: req.body?.max_steps,
@@ -3076,6 +3131,7 @@ router.post("/api/strategy/ai-assist", requireAuth, async (req, res, next) => {
       return res.status(err.status).json({
         success: false,
         error: err.message,
+        ...(err.details ? { details: err.details } : {}),
       });
     }
     next(err);

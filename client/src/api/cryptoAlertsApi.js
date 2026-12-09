@@ -362,6 +362,21 @@ export async function requestStrategyAiAssist(payload) {
   return data;
 }
 
+export async function fetchAiConversations() {
+  const { data } = await apiClient.get('/strategy/ai-conversations');
+  return data;
+}
+
+export async function fetchAiConversationMessages(conversationId) {
+  const { data } = await apiClient.get(`/strategy/ai-conversations/${conversationId}/messages`);
+  return data;
+}
+
+export async function deleteAiConversation(conversationId) {
+  const { data } = await apiClient.delete(`/strategy/ai-conversations/${conversationId}`);
+  return data;
+}
+
 export async function fetchIndicators(includeInactive = false) {
   const { data } = await apiClient.get('/indicators', {
     params: includeInactive ? { include_inactive: 'true' } : {},

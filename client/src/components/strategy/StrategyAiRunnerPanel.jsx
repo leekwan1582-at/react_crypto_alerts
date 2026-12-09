@@ -1,6 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
-import { fetchStrategyAiConfig, requestStrategyAiAssist } from '../../api/cryptoAlertsApi';
+import {
+  deleteAiConversation,
+  fetchAiConversationMessages,
+  fetchAiConversations,
+  requestStrategyAiAssist,
+} from '../../api/cryptoAlertsApi';
 
 const TOOL_SAMPLE_GROUPS = [
   {
@@ -15,13 +20,6 @@ const TOOL_SAMPLE_GROUPS = [
     prompts: [
       'Audit my saved strategies, highlight any duplicates, and recommend which one to set as default.',
       'List my saved 15m and 1h strategies and summarize their parameters.',
-    ],
-  },
-  {
-    tool: 'list_talib_indicators',
-    prompts: [
-      'List available TA-Lib momentum indicators (like MOM, ROC, ULTOSC) and show their parameters.',
-      'Check the parameters for TA-Lib ULTOSC and ADX, then draft a CUSTOM_RULE_DSL strategy using them.',
     ],
   },
   {
@@ -46,42 +44,145 @@ const TOOL_SAMPLE_GROUPS = [
   },
 ];
 
-const DEFAULT_PROMPT = TOOL_SAMPLE_GROUPS[0].prompts[0];
-
 export default function StrategyAiRunnerPanel({
   currentStrategy,
   onApplyDraft,
   onClose,
 }) {
-  const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
+  const [conversations, setConversations] = useState([]);
+  const [activeConvId, setActiveConvId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [prompt, setPrompt] = useState('');
   const [maxSteps, setMaxSteps] = useState(6);
   const [timeoutS, setTimeoutS] = useState(90);
+  const [showSettings, setShowSettings] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
-  const [result, setResult] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
+  const [expandedTrace, setExpandedTrace] = useState({});
+  const feedEndRef = useRef(null);
 
-  const actualMessageSent = currentStrategy
-    ? `${prompt.trim()}\n\n**[Currently Selected Strategy Context]**\n\`\`\`json\n${JSON.stringify(currentStrategy, null, 2)}\n\`\`\``
-    : prompt.trim();
+  useEffect(() => {
+    feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, running]);
 
-  const handleRun = async () => {
-    const trimmed = prompt.trim();
-    if (!trimmed) {
-      setError('Please enter a task prompt.');
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const res = await fetchAiConversations();
+        const list = res?.conversations || [];
+        if (!mounted) return;
+        setConversations(list);
+        if (list.length > 0) {
+          setActiveConvId(list[0].id);
+          const msgRes = await fetchAiConversationMessages(list[0].id);
+          if (mounted) setMessages(msgRes?.messages || []);
+        }
+      } catch {
+        // Non-fatal on initial load
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleSelectConversation = async (convId) => {
+    if (!convId) {
+      setActiveConvId(null);
+      setMessages([]);
       return;
     }
+    setActiveConvId(Number(convId));
+    setError(null);
+    try {
+      const res = await fetchAiConversationMessages(convId);
+      setMessages(res?.messages || []);
+    } catch (err) {
+      setError(err?.response?.data?.error || 'Failed to load conversation.');
+    }
+  };
+
+  const handleNewChat = () => {
+    setActiveConvId(null);
+    setMessages([]);
+    setError(null);
+  };
+
+  const handleDeleteChat = async () => {
+    if (!activeConvId) return;
+    try {
+      await deleteAiConversation(activeConvId);
+      const remaining = conversations.filter((c) => c.id !== activeConvId);
+      setConversations(remaining);
+      if (remaining.length > 0) {
+        await handleSelectConversation(remaining[0].id);
+      } else {
+        handleNewChat();
+      }
+    } catch (err) {
+      setError(err?.response?.data?.error || 'Failed to delete conversation.');
+    }
+  };
+
+  const handleCopy = async (id, text) => {
+    try {
+      await navigator.clipboard.writeText(text || '');
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleSend = async () => {
+    const trimmed = prompt.trim();
+    if (!trimmed || running) return;
+
+    const optimisticUserMsg = {
+      id: `tmp-u-${Date.now()}`,
+      role: 'user',
+      content: trimmed,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticUserMsg]);
+    setPrompt('');
     setRunning(true);
     setError(null);
-    setResult(null);
+
     try {
       const res = await requestStrategyAiAssist({
+        conversation_id: activeConvId,
         prompt: trimmed,
         max_steps: Number(maxSteps) || 6,
         timeout_s: Number(timeoutS) || 90,
         currentStrategy: currentStrategy || null,
       });
-      setResult(res);
+
+      if (res.conversation_id && res.conversation_id !== activeConvId) {
+        setActiveConvId(res.conversation_id);
+        setConversations((prev) => [
+          { id: res.conversation_id, title: res.conversation_title || trimmed.slice(0, 80) },
+          ...prev.filter((c) => c.id !== res.conversation_id),
+        ]);
+      }
+
+      const assistantMsg = {
+        id: `tmp-a-${Date.now()}`,
+        role: 'assistant',
+        content: res.answer,
+        model: res.model,
+        provider: res.provider,
+        timings: res.timings,
+        trace: res.trace,
+        draftStrategy: res.draftStrategy,
+        draftAlert: res.draftAlert,
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
+      console.error('[StrategyAiRunnerPanel] ai-assist error:', err?.response?.data || err);
       setError(
         err?.response?.data?.error ||
           err?.message ||
@@ -92,252 +193,270 @@ export default function StrategyAiRunnerPanel({
     }
   };
 
-  const [aiConfig, setAiConfig] = useState(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchStrategyAiConfig()
-      .then((res) => {
-        if (!cancelled && res?.success) {
-          setAiConfig(res);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   return (
     <div className="card shadow-sm border-info mb-4">
-      <div className="card-header bg-dark text-info d-flex justify-content-between align-items-center py-2">
-        <div className="d-flex align-items-center gap-2 flex-wrap">
-          <span className="fw-bold small">🤖 AI Strategy Agent Runner</span>
-          {aiConfig && (
-            <>
-              <span className="badge bg-secondary text-light">
-                LLM_PROVIDER: {aiConfig.llm_provider}
-              </span>
-              <span className="badge bg-info text-dark">
-                {aiConfig.llm_provider === 'llama'
-                  ? `LLAMA_MODEL: ${aiConfig.llama_model}`
-                  : `GEMINI_MODEL: ${aiConfig.gemini_model}`}
-              </span>
-            </>
-          )}
-        </div>
-        {onClose && (
+      <div className="card-header bg-dark text-info d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <div className="d-flex align-items-center gap-2">
+          <span className="fw-bold small">🤖 Strategy AI Chatbot</span>
+          <select
+            aria-label="Select conversation"
+            className="form-select form-select-sm bg-dark text-light border-secondary"
+            style={{ maxWidth: '220px' }}
+            value={activeConvId || ''}
+            onChange={(e) => handleSelectConversation(e.target.value)}
+          >
+            <option value="">-- New Conversation --</option>
+            {conversations.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
-            className="btn-close btn-close-white btn-sm"
-            aria-label="Close AI Agent Runner"
-            onClick={onClose}
-          />
-        )}
-      </div>
-      <div className="card-body p-3">
-        <div className="row g-3">
-          {/* Left Column: Agent Task Runner */}
-          <div className="col-lg-5 border-end">
-            <div className="text-info fw-bold small text-uppercase mb-2">
-              Agent Task Runner
-            </div>
-            <div className="mb-2">
-              <label className="form-label small text-secondary mb-1">
-                Task Prompt (1–4,000 chars)
-              </label>
-              <textarea
-                className="form-control form-control-sm"
-                rows={4}
-                maxLength={4000}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Describe the strategy you want to create or inspect..."
-              />
-            </div>
-
-            <div className="row g-2 mb-3">
-              <div className="col-6">
-                <label className="form-label small text-secondary mb-1">
-                  max_steps (1–10)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  className="form-control form-control-sm"
-                  value={maxSteps}
-                  onChange={(e) => setMaxSteps(e.target.value)}
-                />
-              </div>
-              <div className="col-6">
-                <label className="form-label small text-secondary mb-1">
-                  timeout_s (10–120)
-                </label>
-                <input
-                  type="number"
-                  min={10}
-                  max={120}
-                  className="form-control form-control-sm"
-                  value={timeoutS}
-                  onChange={(e) => setTimeoutS(e.target.value)}
-                />
-              </div>
-            </div>
-
+            className="btn btn-sm btn-outline-info py-0 px-2"
+            onClick={handleNewChat}
+          >
+            ➕ New Chat
+          </button>
+          {activeConvId && (
             <button
               type="button"
-              className="btn btn-info btn-sm w-100 fw-semibold mb-3"
-              disabled={running}
-              onClick={handleRun}
+              className="btn btn-sm btn-outline-danger py-0 px-2"
+              onClick={handleDeleteChat}
+              title="Delete Conversation"
             >
-              {running ? 'Running Agent...' : 'Run Agent'}
+              🗑️
             </button>
+          )}
+        </div>
 
-            <div className="text-info fw-bold small text-uppercase mb-2">
-              Sample Prompts by Tool
-            </div>
-            <select
-              aria-label="Select a sample prompt by tool"
-              className="form-select form-select-sm mb-2"
-              value={prompt}
-              onChange={(e) => {
-                if (e.target.value) setPrompt(e.target.value);
-              }}
-            >
-              <option value="">-- Choose a tool-specific sample prompt --</option>
-              {TOOL_SAMPLE_GROUPS.map((group) => (
-                <optgroup key={group.tool} label={`Tool: ${group.tool}`}>
-                  {group.prompts.map((sample, idx) => (
-                    <option key={`${group.tool}-${idx}`} value={sample}>
-                      {sample}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-
-            <div className="text-info fw-bold small text-uppercase mt-3 mb-1">
-              Actual Message Sent to AI
-            </div>
-            <textarea
-              aria-label="Actual message sent to AI"
-              className="form-control form-control-sm mb-2 font-monospace"
-              rows={3}
-              readOnly
-              value={actualMessageSent}
+        <div className="d-flex align-items-center gap-2">
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-secondary py-0 px-2 text-light"
+            onClick={() => setShowSettings((p) => !p)}
+          >
+            ⚙️
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              className="btn-close btn-close-white btn-sm"
+              aria-label="Close AI Chatbot"
+              onClick={onClose}
             />
-            <div className="p-2 rounded bg-body-tertiary border small">
-              <Markdown>{actualMessageSent}</Markdown>
-            </div>
+          )}
+        </div>
+      </div>
+
+      {showSettings && (
+        <div className="px-3 py-2 bg-body-tertiary border-bottom d-flex flex-wrap gap-3 align-items-center small">
+          <div className="d-flex align-items-center gap-1">
+            <label className="text-secondary mb-0">max_steps (1–10):</label>
+            <input
+              type="number"
+              min={1}
+              max={10}
+              className="form-control form-control-sm"
+              style={{ width: '70px' }}
+              value={maxSteps}
+              onChange={(e) => setMaxSteps(e.target.value)}
+            />
           </div>
+          <div className="d-flex align-items-center gap-1">
+            <label className="text-secondary mb-0">timeout_s (10–120):</label>
+            <input
+              type="number"
+              min={10}
+              max={120}
+              className="form-control form-control-sm"
+              style={{ width: '80px' }}
+              value={timeoutS}
+              onChange={(e) => setTimeoutS(e.target.value)}
+            />
+          </div>
+          {currentStrategy && (
+            <span className="badge bg-primary-subtle text-primary">
+              Context: {currentStrategy.name}
+            </span>
+          )}
+        </div>
+      )}
 
-          {/* Right Column: Execution Result & Trace */}
-          <div className="col-lg-7">
-            <div className="text-info fw-bold small text-uppercase mb-2">
-              Execution Result &amp; Trace
-            </div>
+      <div
+        className="card-body p-3 d-flex flex-column gap-2"
+        style={{ maxHeight: '460px', overflowY: 'auto' }}
+      >
+        {messages.length === 0 && !running && (
+          <div className="text-center text-secondary small my-4">
+            Start a conversation below or pick a sample prompt to draft, backtest, or audit strategies.
+          </div>
+        )}
 
-            {running && (
-              <div className="text-secondary small">Running agent...</div>
-            )}
-
-            {error && (
-              <div className="alert alert-danger py-2 px-3 small mb-2">
-                {error}
-              </div>
-            )}
-
-            {!running && !error && !result && (
-              <div className="text-secondary small">
-                Enter a prompt or pick a sample task, then click{' '}
-                <strong>Run Agent</strong>.
-              </div>
-            )}
-
-            {result && (
-              <div className="d-flex flex-column gap-3">
-                <div className="p-2 rounded bg-body-tertiary border small">
-                  <div className="fw-semibold mb-1">Answer</div>
-                  <Markdown>{result.answer}</Markdown>
-                </div>
-
-                {result.draftStrategy && (
-                  <div className="p-2 rounded border border-success bg-success-subtle small d-flex justify-content-between align-items-center gap-2">
-                    <div>
-                      <strong>Draft Ready:</strong> {result.draftStrategy.name}{' '}
-                      (<code>{result.draftStrategy.strategy_code}</code> •{' '}
-                      {result.draftStrategy.timeframe})
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-success btn-sm fw-semibold"
-                      onClick={() => onApplyDraft?.(result.draftStrategy)}
-                    >
-                      Apply Draft to Editor
-                    </button>
-                  </div>
-                )}
-
-                {result.draftAlert && (
-                  <div className="p-2 rounded border border-warning bg-warning-subtle small d-flex justify-content-between align-items-center gap-2">
-                    <div>
-                      <strong>Alert Draft Ready:</strong>{' '}
-                      <code>{result.draftAlert.symbol}</code>{' '}
-                      {result.draftAlert.condition}{' '}
-                      <strong>{result.draftAlert.target_price}</strong>
-                      {result.draftAlert.note ? ` — ${result.draftAlert.note}` : ''}
-                    </div>
-                  </div>
-                )}
-
-                {result.timings && (
-                  <div className="d-flex flex-wrap gap-2 small text-secondary">
-                    {result.model && (
-                      <span>
-                        Model: <code>{result.model}</code>
-                        {result.provider ? ` (${result.provider})` : ''} •
+        {messages.map((msg) => {
+          const isUser = msg.role === 'user';
+          const traceOpen = Boolean(expandedTrace[msg.id]);
+          return (
+            <div
+              key={msg.id}
+              className={`d-flex flex-column ${
+                isUser ? 'align-items-end' : 'align-items-start'
+              }`}
+            >
+              <div
+                className={`p-2 px-3 rounded border small ${
+                  isUser
+                    ? 'bg-primary text-white border-primary'
+                    : 'bg-body-tertiary border-secondary-subtle'
+                }`}
+                style={{ maxWidth: '85%' }}
+              >
+                {isUser ? (
+                  <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+                ) : (
+                  <>
+                    <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                      <span className="fw-semibold text-info" style={{ fontSize: '0.72rem' }}>
+                        AI Assistant {msg.model ? `• ${msg.model}` : ''}
                       </span>
-                    )}
-                    <span>Total: {result.timings.total_ms}ms</span>
-                    <span>• LLM: {result.timings.llm_ms}ms</span>
-                    <span>• Tools: {result.timings.tool_ms}ms</span>
-                    {result.trace && (
-                      <span>
-                        • Steps: {result.trace.steps?.length || 0} (Validation
-                        errors: {result.trace.validation_errors || 0})
-                      </span>
-                    )}
-                  </div>
-                )}
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary py-0 px-2"
+                        style={{ fontSize: '0.7rem' }}
+                        onClick={() => handleCopy(msg.id, msg.content)}
+                      >
+                        {copiedId === msg.id ? 'Copied!' : 'Copy'}
+                      </button>
+                    </div>
+                    <Markdown>{msg.content}</Markdown>
 
-                {result.trace?.steps?.length > 0 && (
-                  <div>
-                    <div className="fw-semibold small mb-1">Tool Trace</div>
-                    <div className="d-flex flex-column gap-1">
-                      {result.trace.steps.map((s) => (
-                        <div
-                          key={s.step}
-                          className="p-2 rounded border bg-body-tertiary"
-                          style={{ fontSize: '0.75rem' }}
-                        >
-                          <div className="fw-semibold">
-                            Step {s.step} (LLM {s.llm_ms}ms)
-                          </div>
-                          {s.tools?.map((t, i) => (
-                            <div key={i} className="text-secondary mt-1">
-                              <code>{t.name}</code> —{' '}
-                              {t.ok ? 'OK' : 'Error'} ({t.tool_ms}ms)
-                            </div>
-                          ))}
+                    {msg.draftStrategy && (
+                      <div className="mt-2 p-2 rounded border border-success bg-success-subtle d-flex justify-content-between align-items-center gap-2">
+                        <div>
+                          <strong>Draft Ready:</strong> {msg.draftStrategy.name}{' '}
+                          (<code>{msg.draftStrategy.strategy_code}</code> •{' '}
+                          {msg.draftStrategy.timeframe})
                         </div>
-                      ))}
-                    </div>
-                  </div>
+                        <button
+                          type="button"
+                          className="btn btn-success btn-sm fw-semibold"
+                          onClick={() => onApplyDraft?.(msg.draftStrategy)}
+                        >
+                          Apply Draft to Editor
+                        </button>
+                      </div>
+                    )}
+
+                    {msg.draftAlert && (
+                      <div className="mt-2 p-2 rounded border border-warning bg-warning-subtle">
+                        <strong>Alert Draft Ready:</strong>{' '}
+                        <code>{msg.draftAlert.symbol}</code>{' '}
+                        {msg.draftAlert.condition}{' '}
+                        <strong>{msg.draftAlert.target_price}</strong>
+                        {msg.draftAlert.note ? ` — ${msg.draftAlert.note}` : ''}
+                      </div>
+                    )}
+
+                    {(msg.timings || msg.trace?.steps?.length > 0) && (
+                      <div className="mt-2">
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0 text-secondary text-decoration-none"
+                          style={{ fontSize: '0.72rem' }}
+                          onClick={() =>
+                            setExpandedTrace((prev) => ({
+                              ...prev,
+                              [msg.id]: !prev[msg.id],
+                            }))
+                          }
+                        >
+                          {traceOpen ? '▼ Hide Trace' : '▶ Show Trace'}{' '}
+                          {msg.timings
+                            ? `(${msg.timings.total_ms}ms • LLM ${msg.timings.llm_ms}ms • Tools ${msg.timings.tool_ms}ms)`
+                            : ''}
+                        </button>
+                        {traceOpen && msg.trace?.steps?.length > 0 && (
+                          <div className="mt-1 d-flex flex-column gap-1">
+                            {msg.trace.steps.map((s) => (
+                              <div
+                                key={s.step}
+                                className="p-1 px-2 rounded border bg-body"
+                                style={{ fontSize: '0.72rem' }}
+                              >
+                                <strong>Step {s.step}</strong> (LLM {s.llm_ms}ms)
+                                {s.tools?.map((t, i) => (
+                                  <div key={i} className="text-secondary">
+                                    <code>{t.name}</code> — {t.ok ? 'OK' : 'Error'} ({t.tool_ms}ms)
+                                  </div>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
-            )}
-          </div>
+            </div>
+          );
+        })}
+
+        {running && (
+          <div className="text-secondary small">🤖 Thinking &amp; running tools...</div>
+        )}
+
+        {error && (
+          <div className="alert alert-danger py-2 px-3 small mb-0">{error}</div>
+        )}
+        <div ref={feedEndRef} />
+      </div>
+
+      <div className="card-footer bg-body-tertiary p-2">
+        <select
+          aria-label="Select a sample prompt by tool"
+          className="form-select form-select-sm mb-2"
+          value=""
+          onChange={(e) => {
+            if (e.target.value) setPrompt(e.target.value);
+          }}
+        >
+          <option value="">-- Insert a tool-specific sample prompt --</option>
+          {TOOL_SAMPLE_GROUPS.map((group) => (
+            <optgroup key={group.tool} label={`Tool: ${group.tool}`}>
+              {group.prompts.map((sample, idx) => (
+                <option key={`${group.tool}-${idx}`} value={sample}>
+                  {sample}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+
+        <div className="d-flex gap-2">
+          <textarea
+            className="form-control form-control-sm"
+            rows={2}
+            maxLength={4000}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            placeholder="Ask the AI Strategy Assistant... (Enter to send, Shift+Enter for newline)"
+          />
+          <button
+            type="button"
+            className="btn btn-info btn-sm fw-semibold px-3"
+            disabled={running || !prompt.trim()}
+            onClick={handleSend}
+          >
+            {running ? '...' : 'Send'}
+          </button>
         </div>
       </div>
     </div>

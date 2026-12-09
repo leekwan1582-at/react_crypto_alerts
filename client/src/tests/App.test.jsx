@@ -42,6 +42,6 @@ describe('App Wouter Routing & Session Bootstrap', () => {
     await waitFor(() => {
       expect(screen.getByText(/Market Watchlist & Portfolio/i)).toBeInTheDocument();
     });
-    expect(screen.getByText(/CryptoAlert SG/i)).toBeInTheDocument();
+    expect(screen.getByText(/StratLab AI/i)).toBeInTheDocument();
   });
 });

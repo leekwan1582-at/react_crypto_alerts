@@ -1,8 +1,8 @@
 /**
- * @file Gunbot Quant Strategy & Backtesting Page (`wouter` `/backtest` route)
+ * @file Quant Strategy & Backtesting Page (`wouter` `/backtest` route)
  * @description Implements the 3-zone Quant Strategy Lab:
  * - Zone A: Mode Switcher (`Single Strategy Backtest`, `Multi-Strategy Comparison`, `Saved Strategy Presets`)
- *   & Quick Actions (`Export Gunbot JSON`, `Deploy as Live Alert`, `Ask AI`).
+ *   & Quick Actions (`Export to JSON`, `Deploy as Live Alert`, `Ask AI`).
  * - Zone B: `BacktestConfigForm` (`Formik` + `Yup`).
  * - Zone C: `BacktestKpiGrid`, `BacktestChartsPanel`, `BacktestAiReviewCard`,
  *   Side-by-Side Comparison Table, and `BacktestTradesTable`.
@@ -300,7 +300,7 @@ export default function BacktestPage() {
         {/* Zone A: Top Quant Mode & Quick Actions Bar */}
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
           <div>
-            <h4 className="fw-bold mb-1">🧪 Gunbot Quant — Strategy &amp; Backtesting Lab</h4>
+            <h4 className="fw-bold mb-1">🧪 Quant — Strategy &amp; Backtesting Lab</h4>
             <small className="text-secondary">
               Screen setups, simulate historical equity curves, compare strategies side-by-side, and
               deploy to live alerts
@@ -320,7 +320,7 @@ export default function BacktestPage() {
               className="btn btn-sm btn-outline-info fw-semibold"
               onClick={handleExportGunbotJson}
             >
-              📥 Export Gunbot JSON
+              📥 Export to JSON
             </button>
             <Link
               href="/strategy"
@@ -380,7 +380,7 @@ export default function BacktestPage() {
                 <div className="card shadow-sm">
                   <div className="card-body text-center py-5 text-secondary">
                     <div className="fs-1 mb-2">🧪</div>
-                    <h5 className="fw-bold text-body">Ready to Simulate Gunbot Quant Strategies</h5>
+                    <h5 className="fw-bold text-body">Ready to Simulate Quant Strategies</h5>
                     <p className="small mb-3">
                       Select an asset, timeframe, and strategy on the left panel, then click{' '}
                       <strong>▶️ Run Simulation</strong> to inspect ROI, Alpha, Drawdown, and Trade
@@ -474,7 +474,7 @@ export default function BacktestPage() {
                   ⚖️ Side-by-Side Strategy Comparison (Identical Candles &amp; Capital)
                 </h6>
                 <small className="text-secondary">
-                  Select 2–4 Gunbot Quant strategies to benchmark return vs. drawdown
+                  Select 2–4 Quant strategies to benchmark return vs. drawdown
                 </small>
               </div>
               <button
