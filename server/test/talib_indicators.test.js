@@ -43,6 +43,32 @@ test("TA-Lib Generic Integration & CUSTOM_RULE_DSL Whitelist", async (t) => {
     assert.equal(typeof ultosc[59], "number");
   });
 
+  await t.test("calculateTalibIndicator handles OHLC inputs, integer outputs and fractional integer params", () => {
+    const candles = makeCandles(60);
+    const adx = indicatorService.calculateTalibIndicator("ADX", candles, [14]);
+    assert.equal(adx.length, candles.length);
+    assert.equal(adx[0], null);
+    assert.equal(typeof adx[59], "number");
+
+    const doji = indicatorService.calculateTalibIndicator("CDLDOJI", candles);
+    assert.equal(doji.length, candles.length);
+    assert.ok(doji.every((v) => v === null || Number.isInteger(v)));
+
+    assert.deepEqual(
+      indicatorService.calculateTalibIndicator("MOM", candles, [10.7]),
+      indicatorService.calculateTalibIndicator("MOM", candles, [10])
+    );
+  });
+
+  await t.test("getTalibMetadata describes inputs and optional parameters", () => {
+    const meta = indicatorService.getTalibMetadata("adx");
+    assert.equal(meta.name, "ADX");
+    assert.deepEqual(meta.inputs, [{ name: "inPriceHLC", type: "price" }]);
+    assert.equal(meta.optInputs[0].name, "optInTimePeriod");
+    assert.equal(meta.optInputs[0].defaultValue, 14);
+    assert.equal(indicatorService.getTalibMetadata("not_a_real_indicator"), null);
+  });
+
   await t.test("strategyService validates parameterized TA-Lib rules and rejects unsafe tokens", () => {
     const valid = strategyService.validateStrategyPayload({
       name: "TA-Lib Momentum",
