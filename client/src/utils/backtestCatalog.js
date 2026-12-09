@@ -602,7 +602,7 @@ export function buildGunbotConfigExport(config, symbol = 'USDT-BTC') {
     : symbol;
 
   return {
-    exportedFrom: 'CryptoAlert SG — Gunbot Quant Lab',
+    exportedFrom: 'StratLab AI — Gunbot Quant Lab',
     exportedAt: new Date().toISOString(),
     gunbotStrategyPath: `${meta.pdfRef} ${meta.name}`,
     pairs: {

@@ -138,18 +138,6 @@ const OPENAI_TOOLS = [
   {
     type: "function",
     function: {
-      name: "list_talib_indicators",
-      description:
-        "List all supported CUSTOM_RULE_DSL indicator tokens (built-in + admin-whitelisted indicators).",
-      parameters: {
-        type: "object",
-        properties: {},
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
       name: "create_alert_draft",
       description:
         "Draft a live price/indicator alert configuration for the user to review and deploy.",

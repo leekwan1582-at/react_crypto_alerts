@@ -18,7 +18,7 @@ class DeadlineExceededError extends Error {
 
 function buildSystemPrompt(snapshotIso) {
   return [
-    "You are the Gunbot Quant Strategy Assistant for CryptoAlert SG.",
+    "You are the Gunbot Quant Strategy Assistant for StratLab AI.",
     `Snapshot Time: ${snapshotIso}`,
     "Your job is to help traders inspect their saved strategies, explore the Gunbot Quant strategy catalog, and draft valid strategy presets.",
     "Guardrails:",
@@ -48,6 +48,7 @@ function buildSystemPrompt(snapshotIso) {
 async function runStrategyAgent({
   userId,
   prompt,
+  history = [],
   currentStrategy = null,
   maxSteps = 6,
   timeoutS = 30,
@@ -64,8 +65,22 @@ async function runStrategyAgent({
     ? `${prompt}\n\n[Currently Selected Strategy Context]\n${JSON.stringify(currentStrategy)}`
     : prompt;
 
+  const sanitizedHistory = Array.isArray(history)
+    ? history
+        .filter(
+          (m) =>
+            m &&
+            (m.role === "user" || m.role === "assistant") &&
+            typeof m.content === "string" &&
+            m.content.trim().length > 0
+        )
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.content }))
+    : [];
+
   const messages = [
     { role: "system", content: buildSystemPrompt(new Date().toISOString()) },
+    ...sanitizedHistory,
     { role: "user", content: userContent },
   ];
 

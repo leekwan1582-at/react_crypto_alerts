@@ -123,6 +123,33 @@ const DEFAULT_INDICATORS = [
     `,
   },
   {
+    dsl_token: "supertrend",
+    name: "SuperTrend",
+    description: "ATR-based trend-following overlay",
+    default_params: { period: 10, multiplier: 3 },
+    formula_code: `
+      const p = Math.max(1, Number(params.period || 10));
+      const mult = Number(params.multiplier || 3);
+      const tr = candles.map((c, i) => {
+        if (i === 0) return c.high - c.low;
+        const pc = candles[i - 1].close;
+        return Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
+      });
+      const atr = new Array(candles.length).fill(null);
+      let sum = 0;
+      for (let i = 0; i < candles.length; i++) {
+        sum += tr[i];
+        if (i === p - 1) atr[i] = sum / p;
+        else if (i >= p) atr[i] = (atr[i - 1] * (p - 1) + tr[i]) / p;
+      }
+      return candles.map((c, i) => {
+        if (atr[i] === null) return null;
+        const hl2 = (c.high + c.low) / 2;
+        return c.close >= hl2 ? hl2 - mult * atr[i] : hl2 + mult * atr[i];
+      });
+    `,
+  },
+  {
     dsl_token: "mom",
     name: "Momentum (MOM)",
     description: "Price momentum: close[i] - close[i - period]",

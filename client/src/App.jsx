@@ -121,7 +121,7 @@ export default function App() {
             <div className="container py-5 text-center">
               <h2 className="fw-bold">404 — Page Not Found</h2>
               <p className="text-secondary">
-                The requested CryptoAlert SG page could not be found.
+                The requested StratLab AI page could not be found.
               </p>
               <Link href="/" className="btn btn-primary btn-sm">
                 Return to Dashboard
