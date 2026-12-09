@@ -22,6 +22,7 @@ import ReportPrintPage from './pages/ReportPrintPage.jsx';
 import ApiDocsPage from './pages/ApiDocsPage.jsx';
 import BacktestPage from './pages/BacktestPage.jsx';
 import StrategyPage from './pages/StrategyPage.jsx';
+import AdminIndicatorsPage from './pages/AdminIndicatorsPage.jsx';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useAtom(currentUserAtom);
@@ -104,6 +105,11 @@ export default function App() {
           <Route path="/strategy/:id">
             <ProtectedRoute>
               <StrategyPage />
+            </ProtectedRoute>
+          </Route>
+          <Route path="/admin/indicators">
+            <ProtectedRoute>
+              <AdminIndicatorsPage />
             </ProtectedRoute>
           </Route>
           <Route path="/">

@@ -4,7 +4,7 @@
  * @module repositories/indicatorRepository
  */
 
-const { pool } = require("../config/db");
+const pool = require("../config/db");
 
 async function listActive() {
   const [rows] = await pool.query(
